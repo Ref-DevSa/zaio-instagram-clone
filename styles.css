@@ -895,3 +895,21 @@
     }
   }
   
+  /* Image preview in the create / edit modal */
+  #image-preview {
+    width: 120px;
+    height: 120px;
+    object-fit: cover;
+    border-radius: 4px;
+    margin: -40px 0 20px;
+  }
+
+  #upload-button:disabled {
+    opacity: 0.6;
+    cursor: wait;
+  }
+
+  /* Like button on Firestore posts */
+  .like-btn {
+    cursor: pointer;
+  }
