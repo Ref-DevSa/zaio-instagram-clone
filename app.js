@@ -259,7 +259,7 @@ class App {
   // ---------- Creating and editing posts ----------
 
   openCreateModal() {
-    this.$uploadPage.style.display = "block";
+    this.$uploadPage.style.display = "flex";
   }
 
   closeCreateModal() {
@@ -350,7 +350,7 @@ class App {
     // Edit and Delete only show on your own posts
     this.$dynamicModal.style.display = isMyPost ? "flex" : "none";
     this.$staticModal.style.display = isMyPost ? "none" : "flex";
-    this.$moreOptionsModal.style.display = "block";
+    this.$moreOptionsModal.style.display = "flex";
   }
 
   closeOptionsModal() {

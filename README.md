@@ -31,7 +31,9 @@ Firebase Auth and Firestore are both included in the free **Spark** plan, so you
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/) and stay on the **Spark (free)** plan.
 2. Go to **Authentication > Sign-in method** and turn on **Email/Password**.
 3. Go to **Firestore Database**, click **Create database**, and pick a location.
-4. Copy everything in [`firestore.rules`](firestore.rules) into **Firestore Database > Rules**, then click **Publish**.
+4. Publish the security rules. Use either option:
+   - **Console:** copy everything in [`firestore.rules`](firestore.rules) into **Firestore Database > Rules**, then click **Publish**.
+   - **CLI:** run `npx firebase-tools login`, then `npx firebase-tools deploy --only firestore:rules`. The project ID is set in `.firebaserc`.
 5. Go to **Project settings > Your apps**, add a Web app, and copy the config into the `firebaseConfig` object in `index.html`.
 6. Open `index.html` with the VS Code **Live Server** extension. This project uses port 5501.
 
