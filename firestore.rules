@@ -1,0 +1,27 @@
+rules_version = '2';
+
+// Paste these into Firebase Console > Firestore Database > Rules and click Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /images/{postId} {
+      // Only logged-in users can see posts
+      allow read: if request.auth != null;
+
+      // You can only create posts under your own user id
+      allow create: if request.auth != null
+        && request.resource.data.userId == request.auth.uid;
+
+      // The owner can edit their post (but not change who owns it).
+      // Anyone logged in can change ONLY the "likes" field, so they can like a post.
+      allow update: if request.auth != null && (
+        (resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId)
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"])
+      );
+
+      // Only the owner can delete their post
+      allow delete: if request.auth != null
+        && resource.data.userId == request.auth.uid;
+    }
+  }
+}
