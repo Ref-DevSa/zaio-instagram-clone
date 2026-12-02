@@ -47,14 +47,16 @@
   
   /* Side-Nav */
   
+  /* The side nav is a normal column in the flex layout (it used to be
+     position: absolute, which made the feed slide underneath it) */
   .side-nav-container {
     display: flex;
     flex-direction: column;
-    width: 280px;
+    flex-shrink: 0;
+    width: 245px;
     height: 100vh;
     border-right: 1px solid #dbdbdb;
-    position: absolute;
-    left: 0;
+    background-color: white;
   }
   
   .side-nav {
@@ -95,7 +97,13 @@
   }
   
   .logo {
-    margin: 55px 20px 60px 15px;
+    margin: 35px 20px 20px 21px;
+  }
+
+  .logo-text {
+    font-family: "Grand Hotel", cursive;
+    font-size: 30px;
+    color: #262626;
   }
   
   .search-bar {
@@ -155,100 +163,143 @@
     margin-left: 14px;
   }
   
+  /* The navbar is hidden, so main takes the full screen height */
   main {
-    height: calc(100vh - 54px);
+    height: 100vh;
     background-color: #fafafa;
     display: flex;
-    justify-content: center;
   }
-  
+
+  /* One scroll area for the whole page, with the feed and the
+     suggestions sidebar side by side in the middle */
   .content-container {
-    padding-top: 30px;
-    width: 935px;
-    height: 100%;
+    flex: 1;
+    min-width: 0;
     display: flex;
-    overflow: hidden;
-  }
-  
-  .content {
-    margin: 0 28px 0 0;
-    width: 614px;
+    justify-content: center;
+    align-items: flex-start;
+    gap: 32px;
+    padding: 30px 20px 40px;
     height: 100%;
-    overflow-y: scroll;
+    overflow-y: auto;
+  }
+
+  .content,
+  .profile-content {
+    width: 100%;
+    max-width: 614px;
+    min-width: 0;
+  }
+
+  .content {
     display: block;
   }
-  
+
   .profile-content {
-    margin: 0 28px 0 0;
-    width: 614px;
-    height: 100%;
-    overflow-y: scroll;
     display: none;
   }
-  
+
+  /* Profile page */
+
   .profile-section {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
   }
-  
+
   .profile-section-header {
     display: flex;
+    align-items: center;
+    gap: 40px;
     width: 100%;
-    height: 150px;
+    padding: 0 20px 30px;
     border-bottom: 1px solid #dbdbdb;
-    padding-bottom: 5px;
   }
-  
+
   .profile-section-img img {
-    height: 145px;
-    width: 145px;
+    height: 150px;
+    width: 150px;
     border-radius: 50%;
+    object-fit: cover;
   }
+
   .profile-section-details {
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    width: 335px;
-    height: 100%;
+    gap: 16px;
+    flex: 1;
+    min-width: 0;
   }
-  
-  .row-one {
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    height: 30px;
-    width: 100%;
-    border: red;
-  }
-  
-  .row-two {
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    height: 25px;
-    width: 100%;
-    border: black;
-  }
-  
+
+  .row-one,
+  .row-two,
   .row-three {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    height: 38px;
-    width: 100%;
-    border: black;
+    flex-wrap: wrap;
+    gap: 12px;
   }
-  
+
+  .row-two {
+    gap: 32px;
+    font-size: 16px;
+  }
+
+  .post-count {
+    font-weight: 600;
+  }
+
+  /* Profile posts show as a 3-column grid of square photos, like Instagram */
+  .dynamic-content {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    width: 100%;
+    margin-top: 4px;
+  }
+
+  .dynamic-content:empty::before {
+    content: "No posts yet. Click Create to share your first photo.";
+    grid-column: 1 / -1;
+    padding: 60px 0;
+    text-align: center;
+    color: #8e8e8e;
+  }
+
+  .dynamic-content .post {
+    position: relative;
+  }
+
+  .dynamic-content .profile-area,
+  .dynamic-content .footer,
+  .dynamic-content .add-comment {
+    display: none;
+  }
+
+  /* Keep the "..." button so you can still edit or delete from your profile */
+  .dynamic-content .header {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 1;
+    width: auto;
+    margin: 0;
+    padding: 4px;
+    border: none;
+    border-radius: 50%;
+    background-color: rgba(255, 255, 255, 0.85);
+  }
+
+  .dynamic-content .body img {
+    display: block;
+  }
+
   .profile-section-footer {
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 2px;
+    padding-top: 20px;
     border-top: 1px solid #dbdbdb;
-    margin-top: 15px;
+    margin-top: 30px;
   }
   
   .profile-section-footer div {
@@ -288,7 +339,9 @@
   
   .sidebar {
     width: 293px;
-    height: 100%;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
   }
   
   .stories {
@@ -521,45 +574,26 @@
   
   /* form styling */
   
+  /* Modals are centred with flexbox (app.js sets display: flex to open them) */
   #upload-page {
     display: flex;
     justify-content: center;
     align-items: center;
-    width: 100%;
-    min-height: 100vh;
-    /* background-color: white; */
     position: fixed;
-    top: 0;
+    inset: 0;
+    padding: 16px;
     background-color: rgba(0, 0, 0, 0.4);
     z-index: 9999;
-    overflow: hidden;
-    /* margin-left: 580px;
-    margin-top: 160px; */
   }
-  
-  #upload-page .hidden {
-    display: none;
-  }
-  
-  #upload-page .show {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-  }
-  
+
   #upload-page .post-form {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    position: relative;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-    width: 30%;
-    height: 55%;
-    padding: 10px;
-    margin-top: 360px;
+    width: 100%;
+    max-width: 420px;
+    padding: 32px 24px;
     background-color: white;
     box-shadow: rgba(0, 0, 0, 0.2) 0 3px 5px -1px,
       rgba(0, 0, 0, 0.14) 0 6px 10px 0, rgba(0, 0, 0, 0.12) 0 1px 18px 0;
@@ -589,19 +623,19 @@
     display: flex;
     justify-content: center;
     align-items: center;
-    margin-bottom: 50px;
+    margin: 6px 0 24px;
   }
-  
+
   #upload-file {
-    margin-top: 90px;
+    max-width: 100%;
   }
-  
+
   /* button styling */
-  
+
   #upload-button {
     cursor: pointer;
-  
-    margin-bottom: 50px;
+
+    margin-top: 8px;
     padding: 10px;
     width: 25%;
     align-items: center;
@@ -717,28 +751,30 @@
     display: none;
     justify-content: center;
     align-items: center;
-    width: 100%;
-    min-height: 100vh;
     position: fixed;
-    top: 0;
+    inset: 0;
+    padding: 16px;
     background-color: rgba(0, 0, 0, 0.4);
     z-index: 9999;
+  }
+
+  .more-options-container,
+  .more-options-static {
     overflow: hidden;
   }
-  
+
+  .more-options-container div:last-child,
+  .more-options-static div:last-child {
+    border-bottom: none;
+  }
+
   .more-options-container {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    position: relative;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     width: 400px;
-    height: 455px;
-    /* padding: 10px 0px; */
-    margin-top: 360px;
+    max-width: 100%;
     background-color: white;
     box-shadow: rgba(0, 0, 0, 0.2) 0 3px 5px -1px,
       rgba(0, 0, 0, 0.14) 0 6px 10px 0, rgba(0, 0, 0, 0.12) 0 1px 18px 0;
@@ -762,14 +798,8 @@
     flex-direction: column;
     justify-content: center;
     align-items: center;
-    position: relative;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
     width: 400px;
-    height: 355px;
-    /* padding: 10px 0px; */
-    margin-top: 360px;
+    max-width: 100%;
     background-color: white;
     box-shadow: rgba(0, 0, 0, 0.2) 0 3px 5px -1px,
       rgba(0, 0, 0, 0.14) 0 6px 10px 0, rgba(0, 0, 0, 0.12) 0 1px 18px 0;
@@ -793,31 +823,14 @@
     color: red;
   }
   
-  /* content-container */
-  .content-container {
-    padding: 30px 0px 30px 30px;
-    width: 935px;
-    height: 100%;
-    overflow: hidden;
-  }
   /* profile-section */
-  .edit-profile,
-  .view-archive,
   .profile-section-name {
-    margin-bottom: 35px;
+    font-size: 20px;
+    margin-right: 8px;
   }
-  
-  .profile-section-name {
-    font-size: medium;
-  }
-  
-  .username {
-    margin-left: 12px;
-    font-size: medium;
-  }
-  
-  .logout {
-    margin-top: 15px;
+
+  .row-three .username {
+    font-size: 14px;
   }
   
   .edit-profile,
@@ -847,61 +860,82 @@
   }
   
   /* Media queries */
-  @media (max-width: 1024px) {
-    .side-nav {
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      position: fixed;
-      bottom: 0;
-      width: 100%;
-      height: auto;
-      border-top: 1px solid #dbdbdb;
-      border-right: none;
-      background-color: white;
-    }
-  
-    .side-nav-container {
-      border: none;
-    }
-  
-    .side-nav span,
-    .logo,
+
+  /* Not enough room for the suggestions sidebar next to the feed */
+  @media (max-width: 1240px) {
     .sidebar {
       display: none;
     }
-  
-    .content {
+  }
+
+  /* Tablet and phone: the side nav becomes a bottom bar */
+  @media (max-width: 1024px) {
+    .side-nav-container {
+      width: 0;
+      height: 0;
+      border: none;
+    }
+
+    .side-nav {
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      z-index: 100;
       width: 100%;
+      height: auto;
+      padding: 4px 0;
+      border-top: 1px solid #dbdbdb;
+      background-color: white;
     }
-  
-    #upload-page {
-      max-width: auto;
+
+    .side-nav-item {
+      margin: 0;
+      padding: 8px;
+      height: auto;
     }
-  
-    .post-form {
-      padding: 15px;
-      max-width: 600px;
+
+    .side-nav span,
+    .logo {
+      display: none;
     }
-  
-    .post-form input,
-    .post-form textarea {
-      font-size: 10px;
-      width: auto;
-    }
-  
-    .post-form button {
-      width: auto;
+
+    /* Leave room so the bottom bar doesn't cover the last post */
+    .content-container {
+      padding-bottom: 80px;
     }
   }
-  
+
+  @media (max-width: 640px) {
+    .profile-section {
+      padding-top: 16px;
+    }
+
+    .profile-section-header {
+      gap: 20px;
+      padding: 0 12px 20px;
+    }
+
+    .profile-section-img img {
+      width: 80px;
+      height: 80px;
+    }
+
+    .row-two {
+      gap: 16px;
+      font-size: 14px;
+    }
+  }
+
   /* Image preview in the create / edit modal */
   #image-preview {
     width: 120px;
     height: 120px;
     object-fit: cover;
     border-radius: 4px;
-    margin: -40px 0 20px;
+    margin-bottom: 20px;
   }
 
   #upload-button:disabled {
