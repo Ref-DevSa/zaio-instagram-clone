@@ -8,6 +8,7 @@ A project simulation from the Zaio full stack web development course (NQF Level 
 - Create a post with an image and a caption
 - Edit a post's caption or image, and delete it (only your own posts)
 - Like and unlike posts
+- Profile pictures: click your picture (or **Edit Profile**) on the profile page to upload one. It shows on your posts, the nav bar and the sidebar
 - Comment on posts (press Enter or click **Post**). You can delete your own comments, and any comment on your own post
 - A home feed with everyone's posts and a profile page with only your posts
 - Live updates with Firestore `onSnapshot`, so the page never needs a refresh

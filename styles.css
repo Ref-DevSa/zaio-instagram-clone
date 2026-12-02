@@ -222,6 +222,60 @@
     object-fit: cover;
   }
 
+  /* ---------- Profile pictures ---------- */
+
+  /* Photos aren't always square, so crop them instead of squashing them */
+  .my-avatar,
+  .post-pic img {
+    object-fit: cover;
+  }
+
+  /* The profile picture is a button: click it to change your photo */
+  .change-avatar {
+    position: relative;
+    flex-shrink: 0;
+    padding: 0;
+    border: none;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  .change-avatar img {
+    display: block;
+  }
+
+  .change-avatar-label {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(0, 0, 0, 0.45);
+    color: white;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .change-avatar:hover .change-avatar-label,
+  .change-avatar:focus-visible .change-avatar-label {
+    opacity: 1;
+  }
+
+  /* While the new picture is being saved */
+  .change-avatar.saving img {
+    opacity: 0.4;
+  }
+
+  .change-avatar.saving .change-avatar-label {
+    opacity: 1;
+    background: none;
+    color: #262626;
+  }
+
   .profile-section-details {
     display: flex;
     flex-direction: column;
