@@ -9,6 +9,13 @@ const POSTS_COLLECTION = "images";
 const MAX_IMAGE_WIDTH = 1080; // same width Instagram uses for feed posts
 const MAX_IMAGE_SIZE = 900 * 1024; // a Firestore document must stay under 1 MiB
 
+// Comments live in a "comments" subcollection under each post
+// (images/{postId}/comments/{commentId}), NOT inside the post document,
+// because the post document is already close to 1 MiB because of the image.
+const COMMENTS_COLLECTION = "comments";
+const MAX_COMMENT_LENGTH = 300; // must match firestore.rules
+const COMMENTS_PREVIEW = 2; // how many comments to show before "View all"
+
 class App {
   constructor() {
     this.firestore = firebase.firestore();
@@ -55,6 +62,11 @@ class App {
     this.editingPostId = null; // post being edited (null = creating a new post)
     this.unsubscribePosts = null; // stops the Firestore listener on logout
 
+    this.comments = {}; // postId -> that post's comments, oldest first
+    this.unsubscribeComments = null;
+    this.commentDrafts = {}; // postId -> text typed but not posted yet
+    this.expandedComments = new Set(); // posts where "View all comments" is open
+
     this.ui = new firebaseui.auth.AuthUI(firebase.auth());
     this.addEventListeners();
     this.handleAuth();
@@ -97,9 +109,38 @@ class App {
         return;
       }
 
-      const likeBtn = event.target.closest(".like-btn");
-      if (likeBtn) {
-        this.toggleLike(likeBtn.closest(".post").dataset.postId);
+      // The hard-coded demo posts have no data-post-id, so they are ignored
+      const post = event.target.closest(".post[data-post-id]");
+      if (!post) return;
+      const postId = post.dataset.postId;
+
+      if (event.target.closest(".like-btn")) {
+        this.toggleLike(postId);
+      } else if (event.target.closest(".post-btn")) {
+        this.addComment(post);
+      } else if (event.target.closest(".comment-btn")) {
+        post.querySelector(".add-comment input").focus();
+      } else if (event.target.closest(".view-comments")) {
+        this.toggleAllComments(postId);
+      } else if (event.target.closest(".delete-comment")) {
+        this.deleteComment(postId, event.target.closest(".comment").dataset.commentId);
+      }
+    });
+
+    // Remember what was typed in a comment box, because renderPosts() rebuilds
+    // the posts every time something changes (e.g. someone else likes a post).
+    document.addEventListener("input", (event) => {
+      const post = event.target.closest(".add-comment") && event.target.closest(".post[data-post-id]");
+      if (post) this.commentDrafts[post.dataset.postId] = event.target.value;
+    });
+
+    // Pressing Enter in a comment box posts the comment
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || !event.target.closest(".add-comment")) return;
+      const post = event.target.closest(".post[data-post-id]");
+      if (post) {
+        event.preventDefault();
+        this.addComment(post);
       }
     });
   }
@@ -172,6 +213,28 @@ class App {
         },
         (error) => console.error("Error loading posts:", error)
       );
+
+    // A collection group query reads every "comments" subcollection at once,
+    // so one listener covers the comments of every post.
+    this.unsubscribeComments = this.firestore.collectionGroup(COMMENTS_COLLECTION).onSnapshot(
+      (snapshot) => {
+        const comments = {};
+        snapshot.docs.forEach((doc) => {
+          const postId = doc.ref.parent.parent.id; // images/{postId}/comments/{id}
+          (comments[postId] = comments[postId] || []).push({
+            id: doc.id,
+            ...doc.data({ serverTimestamps: "estimate" }),
+          });
+        });
+        // Oldest first, like Instagram
+        Object.values(comments).forEach((list) =>
+          list.sort((a, b) => toMillis(a.timestamp) - toMillis(b.timestamp))
+        );
+        this.comments = comments;
+        this.renderPosts();
+      },
+      (error) => console.error("Error loading comments:", error)
+    );
   }
 
   stopListeningForPosts() {
@@ -179,13 +242,28 @@ class App {
       this.unsubscribePosts();
       this.unsubscribePosts = null;
     }
+    if (this.unsubscribeComments) {
+      this.unsubscribeComments();
+      this.unsubscribeComments = null;
+    }
     this.posts = [];
+    this.comments = {};
+    this.commentDrafts = {};
+    this.expandedComments.clear();
     this.renderPosts();
   }
 
   renderPosts() {
     const user = firebase.auth().currentUser;
     const myPosts = user ? this.posts.filter((post) => post.userId === user.uid) : [];
+
+    // If you are typing a comment, remember where, so focus can come back
+    // after the posts are rebuilt below.
+    const active = document.activeElement;
+    const typingIn =
+      active && active.closest && active.closest(".feed-posts .add-comment")
+        ? { postId: active.closest(".post").dataset.postId, cursor: active.selectionStart }
+        : null;
 
     // Home feed shows everyone's posts, the profile shows only mine
     this.$feedPosts.innerHTML = "";
@@ -195,6 +273,16 @@ class App {
     myPosts.forEach((post) => this.$profilePosts.appendChild(this.createPostElement(post)));
 
     this.$postCount.textContent = myPosts.length;
+
+    if (typingIn) {
+      const input = this.$feedPosts.querySelector(
+        `.post[data-post-id="${CSS.escape(typingIn.postId)}"] .add-comment input`
+      );
+      if (input) {
+        input.focus();
+        input.setSelectionRange(typingIn.cursor, typingIn.cursor);
+      }
+    }
   }
 
   createPostElement(post) {
@@ -236,7 +324,7 @@ class App {
             <div class="like-btn" title="${isLiked ? "Unlike" : "Like"}">
               ${isLiked ? HEART_FILLED_ICON : HEART_ICON}
             </div>
-            <div class="margin-left-small">${COMMENT_ICON}</div>
+            <div class="margin-left-small comment-btn" title="Comment">${COMMENT_ICON}</div>
             <div class="margin-left-small">${SHARE_ICON}</div>
           </div>
           <div class="bookmark">${SAVE_ICON}</div>
@@ -246,14 +334,46 @@ class App {
           <span class="caption-username"><b>${name}</b></span>
           <span class="caption-text">${escapeHTML(post.caption)}</span>
         </span>
+        ${this.createCommentsHTML(post)}
         <span class="posted-time">${timeAgo(post.timestamp)}</span>
       </div>
       <div class="add-comment">
-        <input type="text" placeholder="Add a comment..." />
-        <a class="post-btn">Post</a>
+        <input type="text" placeholder="Add a comment..." aria-label="Add a comment"
+          maxlength="${MAX_COMMENT_LENGTH}" value="${escapeHTML(this.commentDrafts[post.id])}" />
+        <button type="button" class="post-btn">Post</button>
       </div>`;
 
     return postDiv;
+  }
+
+  createCommentsHTML(post) {
+    const user = firebase.auth().currentUser;
+    const comments = this.comments[post.id] || [];
+    const expanded = this.expandedComments.has(post.id);
+
+    // Show only the newest few unless "View all" was clicked
+    const shown = expanded ? comments : comments.slice(-COMMENTS_PREVIEW);
+
+    let toggle = "";
+    if (comments.length > COMMENTS_PREVIEW) {
+      toggle = `<button type="button" class="view-comments">
+        ${expanded ? "Hide comments" : `View all ${comments.length} comments`}
+      </button>`;
+    }
+
+    const items = shown
+      .map((comment) => {
+        // You can delete your own comments, and any comment on your own post
+        const canDelete = user && (comment.userId === user.uid || post.userId === user.uid);
+        return `
+          <div class="comment" data-comment-id="${escapeHTML(comment.id)}">
+            <span class="comment-text"><b>${escapeHTML(comment.displayName)}</b> ${escapeHTML(comment.text)}</span>
+            ${canDelete ? `<button type="button" class="delete-comment" title="Delete comment" aria-label="Delete comment">&times;</button>` : ""}
+          </div>`;
+      })
+      .join("");
+
+    return `<div class="comments">${toggle}${items}</div>`;
   }
 
   // ---------- Creating and editing posts ----------
@@ -378,9 +498,19 @@ class App {
     if (!postId || !confirm("Delete this post?")) return;
 
     try {
+      const postRef = this.firestore.collection(POSTS_COLLECTION).doc(postId);
+
+      // Firestore does NOT delete a subcollection when you delete its parent
+      // document, so delete the post's comments in the same batch.
+      // (A batch can hold 500 writes, which is plenty for this project.)
+      const comments = await postRef.collection(COMMENTS_COLLECTION).get();
+      const batch = this.firestore.batch();
+      comments.forEach((comment) => batch.delete(comment.ref));
+
       // The image lives inside the document, so deleting the document deletes
       // the image too. onSnapshot then removes the post from the page.
-      await this.firestore.collection(POSTS_COLLECTION).doc(postId).delete();
+      batch.delete(postRef);
+      await batch.commit();
     } catch (error) {
       console.error("Error deleting post:", error);
       alert("Could not delete the post. Please try again.");
@@ -405,6 +535,65 @@ class App {
     } catch (error) {
       console.error("Error updating like:", error);
     }
+  }
+
+  // ---------- Comments ----------
+
+  async addComment(postElement) {
+    const user = firebase.auth().currentUser;
+    const postId = postElement.dataset.postId;
+    const input = postElement.querySelector(".add-comment input");
+    const text = input.value.trim();
+    if (!user || !text) return;
+
+    // Clear the box straight away. onSnapshot shows the new comment
+    // immediately, before Firestore has even confirmed it.
+    input.value = "";
+    delete this.commentDrafts[postId];
+
+    try {
+      await this.firestore
+        .collection(POSTS_COLLECTION)
+        .doc(postId)
+        .collection(COMMENTS_COLLECTION)
+        .add({
+          userId: user.uid,
+          displayName: this.getDisplayName(user),
+          text: text.slice(0, MAX_COMMENT_LENGTH),
+          timestamp: firebase.firestore.FieldValue.serverTimestamp(),
+        });
+    } catch (error) {
+      console.error("Error adding comment:", error);
+      // Put the text back so it isn't lost
+      this.commentDrafts[postId] = text;
+      this.renderPosts();
+      alert("Could not post your comment. Please try again.");
+    }
+  }
+
+  async deleteComment(postId, commentId) {
+    if (!commentId || !confirm("Delete this comment?")) return;
+
+    try {
+      await this.firestore
+        .collection(POSTS_COLLECTION)
+        .doc(postId)
+        .collection(COMMENTS_COLLECTION)
+        .doc(commentId)
+        .delete();
+    } catch (error) {
+      console.error("Error deleting comment:", error);
+      alert("Could not delete the comment. Please try again.");
+    }
+  }
+
+  toggleAllComments(postId) {
+    if (this.expandedComments.has(postId)) {
+      this.expandedComments.delete(postId);
+    } else {
+      this.expandedComments.add(postId);
+    }
+    this.renderPosts();
   }
 
   // ---------- Navigation ----------
@@ -472,6 +661,11 @@ function escapeHTML(value) {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+// Firestore timestamp -> milliseconds, used to sort comments
+function toMillis(timestamp) {
+  return timestamp ? timestamp.toMillis() : Date.now();
 }
 
 // Turns a Firestore timestamp into "5 MINUTES AGO", like the demo posts

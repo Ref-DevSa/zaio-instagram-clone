@@ -8,6 +8,7 @@ A project simulation from the Zaio full stack web development course (NQF Level 
 - Create a post with an image and a caption
 - Edit a post's caption or image, and delete it (only your own posts)
 - Like and unlike posts
+- Comment on posts (press Enter or click **Post**). You can delete your own comments, and any comment on your own post
 - A home feed with everyone's posts and a profile page with only your posts
 - Live updates with Firestore `onSnapshot`, so the page never needs a refresh
 - A preview of the image before uploading, plus upload status messages
@@ -49,4 +50,6 @@ HTML, CSS, JavaScript (an ES6 class), the DOM, and Firebase v8 (Auth + Firestore
 - Escaping user input before putting it into `innerHTML`, which prevents HTML injection.
 - Using `onSnapshot` for real-time data instead of `location.reload()`.
 - Writing Firestore security rules so people can only edit or delete their own posts.
+- Storing comments in a subcollection (`images/{postId}/comments`) so the post document stays under 1 MiB, and reading them all with one `collectionGroup` query.
+- Firestore doesn't delete a subcollection with its parent document, so deleting a post deletes its comments in the same batch.
 - Working around a paid service by compressing images in the browser.
