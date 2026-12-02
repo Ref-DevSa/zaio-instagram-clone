@@ -16,6 +16,13 @@ const COMMENTS_COLLECTION = "comments";
 const MAX_COMMENT_LENGTH = 300; // must match firestore.rules
 const COMMENTS_PREVIEW = 2; // how many comments to show before "View all"
 
+// Profile pictures live in users/{uid}.photoURL, also as a compressed data URL.
+// (Firebase Auth's own photoURL field is too short to hold an image.)
+const USERS_COLLECTION = "users";
+const DEFAULT_AVATAR = "assets/default-avatar.svg";
+const AVATAR_SIZE = 320; // square, in pixels
+const MAX_AVATAR_SIZE = 100 * 1024; // must match firestore.rules
+
 class App {
   constructor() {
     this.firestore = firebase.firestore();
@@ -47,6 +54,13 @@ class App {
     this.$profileName = document.querySelector(".profile-section-name");
     this.$profileUsername = document.querySelector(".row-three .username");
     this.$postCount = document.querySelector(".post-count");
+    this.$sidebarUsername = document.querySelector(".sidebar-username");
+    this.$sidebarName = document.querySelector(".sidebar-name");
+
+    // Profile picture
+    this.$changeAvatarBtn = document.querySelector(".change-avatar");
+    this.$editProfileBtn = document.querySelector(".edit-profile");
+    this.$avatarInput = document.querySelector("#avatar-file");
 
     // "More options" modal
     this.$moreOptionsModal = document.querySelector(".more-options-modal");
@@ -67,6 +81,9 @@ class App {
     this.commentDrafts = {}; // postId -> text typed but not posted yet
     this.expandedComments = new Set(); // posts where "View all comments" is open
 
+    this.users = {}; // uid -> { displayName, photoURL }
+    this.unsubscribeUsers = null;
+
     this.ui = new firebaseui.auth.AuthUI(firebase.auth());
     this.addEventListeners();
     this.handleAuth();
@@ -86,6 +103,11 @@ class App {
 
     this.$profileBtn.addEventListener("click", () => this.showProfile());
     this.$homeBtn.addEventListener("click", () => this.showHome());
+
+    // Clicking your profile picture or "Edit Profile" opens the file picker
+    this.$changeAvatarBtn.addEventListener("click", () => this.$avatarInput.click());
+    this.$editProfileBtn.addEventListener("click", () => this.$avatarInput.click());
+    this.$avatarInput.addEventListener("change", () => this.uploadAvatar());
 
     this.$editBtn.addEventListener("click", () => this.editPost());
     this.$deleteBtn.addEventListener("click", () => this.deletePost());
@@ -189,7 +211,11 @@ class App {
   showUserDetails(user) {
     const displayName = this.getDisplayName(user);
     this.$profileName.textContent = displayName;
-    this.$profileUsername.textContent = displayName.toLowerCase().replace(/\s+/g, "");
+    const username = displayName.toLowerCase().replace(/\s+/g, "");
+    this.$profileUsername.textContent = username;
+    this.$sidebarUsername.textContent = username;
+    this.$sidebarName.textContent = displayName;
+    this.updateMyAvatars();
   }
 
   // ---------- Reading posts ----------
@@ -235,6 +261,18 @@ class App {
       },
       (error) => console.error("Error loading comments:", error)
     );
+
+    // Everyone's profile pictures, so each post can show its author's photo
+    this.unsubscribeUsers = this.firestore.collection(USERS_COLLECTION).onSnapshot(
+      (snapshot) => {
+        const users = {};
+        snapshot.docs.forEach((doc) => (users[doc.id] = doc.data()));
+        this.users = users;
+        this.updateMyAvatars();
+        this.renderPosts();
+      },
+      (error) => console.error("Error loading profile pictures:", error)
+    );
   }
 
   stopListeningForPosts() {
@@ -246,8 +284,14 @@ class App {
       this.unsubscribeComments();
       this.unsubscribeComments = null;
     }
+    if (this.unsubscribeUsers) {
+      this.unsubscribeUsers();
+      this.unsubscribeUsers = null;
+    }
     this.posts = [];
     this.comments = {};
+    this.users = {};
+    this.updateMyAvatars();
     this.commentDrafts = {};
     this.expandedComments.clear();
     this.renderPosts();
@@ -301,7 +345,7 @@ class App {
       <div class="header">
         <div class="profile-area">
           <div class="post-pic">
-            <img alt="${name}'s profile picture" class="_6q-tv" draggable="false" src="assets/akhil.png" />
+            <img alt="${name}'s profile picture" class="_6q-tv" draggable="false" src="${escapeHTML(this.avatarFor(post.userId))}" />
           </div>
           <span class="profile-name">${name}</span>
         </div>
@@ -596,6 +640,64 @@ class App {
     this.renderPosts();
   }
 
+  // ---------- Profile pictures ----------
+
+  avatarFor(userId) {
+    const photoURL = this.users[userId] && this.users[userId].photoURL;
+    // Only accept images made by compressImage(), never a link to another site
+    return typeof photoURL === "string" && photoURL.startsWith("data:image/")
+      ? photoURL
+      : DEFAULT_AVATAR;
+  }
+
+  // Your own picture appears in the nav bar, the sidebar and the profile page
+  updateMyAvatars() {
+    const user = firebase.auth().currentUser;
+    const src = user ? this.avatarFor(user.uid) : DEFAULT_AVATAR;
+    document.querySelectorAll(".my-avatar").forEach((img) => (img.src = src));
+  }
+
+  async uploadAvatar() {
+    const user = firebase.auth().currentUser;
+    const file = this.$avatarInput.files[0];
+    this.$avatarInput.value = ""; // so choosing the same file again still fires "change"
+    if (!user || !file) return;
+
+    if (!file.type.startsWith("image/")) {
+      alert("Please choose an image file.");
+      return;
+    }
+
+    const label = this.$changeAvatarBtn.querySelector(".change-avatar-label");
+    this.$changeAvatarBtn.classList.add("saving");
+    label.textContent = "Saving...";
+    try {
+      // Square crop, small file: a profile picture is only ever shown small
+      const photoURL = await compressImage(file, {
+        maxWidth: AVATAR_SIZE,
+        maxSize: MAX_AVATAR_SIZE,
+        square: true,
+      });
+
+      // set() with merge creates users/{uid} the first time, then updates it.
+      // onSnapshot then updates every picture on the page.
+      await this.firestore.collection(USERS_COLLECTION).doc(user.uid).set(
+        {
+          displayName: this.getDisplayName(user),
+          photoURL,
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    } catch (error) {
+      console.error("Error saving profile picture:", error);
+      alert(`Could not save your profile picture: ${error.message}`);
+    } finally {
+      this.$changeAvatarBtn.classList.remove("saving");
+      label.textContent = "Change";
+    }
+  }
+
   // ---------- Navigation ----------
 
   showProfile() {
@@ -611,9 +713,10 @@ class App {
 
 // ---------- Helper functions ----------
 
-// Resizes the image to MAX_IMAGE_WIDTH and turns it into a JPEG data URL.
-// If it is still too big for Firestore, the quality is lowered step by step.
-function compressImage(file) {
+// Resizes the image to maxWidth and turns it into a JPEG data URL.
+// If it is still bigger than maxSize, the quality is lowered step by step.
+// square: true crops the middle of the image into a square (for profile pictures).
+function compressImage(file, { maxWidth = MAX_IMAGE_WIDTH, maxSize = MAX_IMAGE_SIZE, square = false } = {}) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
@@ -621,24 +724,34 @@ function compressImage(file) {
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
 
-      const scale = Math.min(1, MAX_IMAGE_WIDTH / img.width);
+      // The part of the original image to use: all of it, or the centre square
+      const side = Math.min(img.width, img.height);
+      const source = square
+        ? { x: (img.width - side) / 2, y: (img.height - side) / 2, width: side, height: side }
+        : { x: 0, y: 0, width: img.width, height: img.height };
+
+      const scale = Math.min(1, maxWidth / source.width);
       const canvas = document.createElement("canvas");
-      canvas.width = Math.round(img.width * scale);
-      canvas.height = Math.round(img.height * scale);
+      canvas.width = Math.round(source.width * scale);
+      canvas.height = Math.round(source.height * scale);
 
       const ctx = canvas.getContext("2d");
       ctx.fillStyle = "#fff"; // transparent PNGs get a white background instead of black
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        img,
+        source.x, source.y, source.width, source.height, // from the original
+        0, 0, canvas.width, canvas.height // onto the canvas
+      );
 
       let quality = 0.8;
       let dataUrl = canvas.toDataURL("image/jpeg", quality);
-      while (dataUrl.length > MAX_IMAGE_SIZE && quality > 0.3) {
+      while (dataUrl.length > maxSize && quality > 0.3) {
         quality -= 0.1;
         dataUrl = canvas.toDataURL("image/jpeg", quality);
       }
 
-      if (dataUrl.length > MAX_IMAGE_SIZE) {
+      if (dataUrl.length > maxSize) {
         reject(new Error("Image is too large, please choose a smaller one."));
       } else {
         resolve(dataUrl);

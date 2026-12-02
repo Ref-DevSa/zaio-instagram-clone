@@ -113,10 +113,11 @@
                   </div>
                   <div class="profile-pic margin-left">
                     <img
-                      alt="Refilwe's profile picture"
+                      class="my-avatar"
+                      alt="Your profile picture"
                       data-testid="user-avatar"
                       draggable="false"
-                      src="assets/akhil.png"
+                      src="assets/default-avatar.svg"
                     />
                   </div>
                   <!-- <div class="auth-user margin-left"></div> -->
@@ -173,7 +174,7 @@
                 </div>
                 <div class="side-nav-item profile-btn">
                   <div class="nav-profile-pic">
-                    <img alt="refilwe's profile picture" data-testid="user-avatar" draggable="false" src="assets/refilwe-model.jpg">
+                    <img class="my-avatar" alt="Your profile picture" data-testid="user-avatar" draggable="false" src="assets/default-avatar.svg">
                   </div> 
                   <span class="profile">Profile</span>
                 </div>
@@ -228,9 +229,12 @@
             <div class="profile-content">
                 <div class="profile-section">
                   <div class="profile-section-header">
-                    <div class="profile-section-img">
-                      <img src="./assets/refilwe-model.jpg" alt="profile-picture">
-                    </div>
+                    <!-- Click the picture (or Edit Profile) to choose a new profile photo -->
+                    <button type="button" class="profile-section-img change-avatar" title="Change profile photo">
+                      <img class="my-avatar" src="assets/default-avatar.svg" alt="Your profile picture">
+                      <span class="change-avatar-label">Change</span>
+                    </button>
+                    <input type="file" id="avatar-file" accept="image/*" hidden>
                     <div class="profile-section-details">
                       <div class="row-one">
                         <span class="name profile-section-name"></span>
@@ -1196,16 +1200,16 @@
                 <div class="profile-details">
                   <div class="profile-details-pic">
                     <img
-                      class="story-image"
-                      alt="akhilboddu's profile picture"
+                      class="story-image my-avatar"
+                      alt="Your profile picture"
                       data-testid="user-avatar"
                       draggable="false"
-                      src="assets/refilwe-model.jpg"
+                      src="assets/default-avatar.svg"
                     />
                   </div>
                   <div class="user-details">
-                    <span class="username">Refilwe</span>
-                    <span class="name">Refilwe</span>
+                    <span class="username sidebar-username"></span>
+                    <span class="name sidebar-name"></span>
                   </div>
                 </div>
                 <div class="suggestions">

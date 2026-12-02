@@ -85,6 +85,24 @@ service cloud.firestore {
       }
     }
 
+    // Profile pictures: users/{uid}
+    match /users/{userId} {
+      // Every logged-in user can see profile pictures (they show on posts)
+      allow read: if request.auth != null;
+
+      // Only you can set your own picture. photoURL is a compressed image,
+      // at most 100 KB (MAX_AVATAR_SIZE in app.js).
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(["displayName", "photoURL", "updatedAt"])
+        && request.resource.data.displayName is string
+        && request.resource.data.photoURL is string
+        && request.resource.data.photoURL.size() <= 102400
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if request.auth != null && request.auth.uid == userId;
+    }
+
     // Reading comments. The {path=**} wildcard is needed for the
     // collectionGroup("comments") query in app.js, which reads the
     // comments of every post at once.
