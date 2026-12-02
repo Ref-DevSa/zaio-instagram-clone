@@ -248,7 +248,7 @@
                         <button class="view-archive">View Archive</button>
                       </div>
                       <div class="row-two">
-                        <span> 765 Posts</span>
+                        <span><span class="post-count">0</span> Posts</span>
                         <span>10M Followers</span>
                         <span>700 Following</span>
                       </div>
@@ -450,6 +450,8 @@
                   </div>
                 </div>
                 <div class="posts">
+                  <!-- Posts from Firestore are added here by app.js -->
+                  <div class="feed-posts"></div>
                   <div class="post">
                     <div class="header">
                       <div class="profile-area">
@@ -1328,8 +1330,10 @@
               placeholder="Upload file"
               name="uploadFile"
               id="upload-file"
+              accept="image/*"
             />
             <label for="upload-file">Upload file</label>
+            <img id="image-preview" alt="Preview of the selected image" hidden />
             <input
               type="text"
               placeholder="Create caption"
@@ -1356,13 +1360,14 @@
    https://firebase.google.com/docs/web/setup#available-libraries -->
 
     <!-- Add Firebase products that you want to use -->
+    <!-- Only Auth and Firestore are used. Both are free on the Spark plan.
+         Firebase Storage was removed because it needs the paid Blaze plan. -->
     <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-firestore.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase-storage.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/8.6.1/firebase/database.js"></script>
 
     <script>
-      // Your web app's Firebase configuration
+      // Your web app's Firebase configuration.
+      // This key is meant to be public; the data is protected by firestore.rules.
       var firebaseConfig = {
         apiKey: "AIzaSyCkqxjZi91IS2Esk7occOmkErRNMdU6TPg",
         authDomain: "instagram-clone-cc9e5.firebaseapp.com",
@@ -1374,17 +1379,8 @@
 
       // Initialize Firebase
       firebase.initializeApp(firebaseConfig);
-
-      const auth = firebase.auth();
-      console.log(auth);
-
     </script>
-    
-    <script
-      src="https://cdnjs.cloudflare.com/ajax/libs/cuid/1.3.8/browser-cuid.min.js"
-      integrity="sha512-AvtLzKgbVcTZJ0QZ3nLJoTGN2wiE/emjebM9xneyqhtEBRTsNB+8oeQGkOmyOF+gnJd7k3Zvnghs9m6EuTpTEw=="
-      crossorigin="anonymous">
-    </script>
+
     <script src="app.js"></script>
   </div>
 </html>

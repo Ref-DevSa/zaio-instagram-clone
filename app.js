@@ -1,546 +1,508 @@
+// Instagram clone - Zaio project simulation (JS, the DOM and Firebase)
+//
+// Images are NOT saved in Firebase Storage (Storage needs the paid Blaze plan).
+// Instead each image is resized and compressed in the browser with a <canvas>
+// and saved inside the Firestore document as a data URL. Firebase Auth and
+// Firestore both work on the free Spark plan, so the app costs nothing to run.
+
+const POSTS_COLLECTION = "images";
+const MAX_IMAGE_WIDTH = 1080; // same width Instagram uses for feed posts
+const MAX_IMAGE_SIZE = 900 * 1024; // a Firestore document must stay under 1 MiB
+
 class App {
-    constructor() {
-      this.storage = firebase.storage();
-      this.firestore = firebase.firestore();
-      this.$fileInput = document.querySelector("#upload-file");
-      this.$caption = document.querySelector("#create-caption");
-      this.$uploadFileButton = document.querySelector("#upload-button");
-      this.$app = document.querySelector("#app");
-      this.$firebaseAuthContainer = document.querySelector(
-        "#firebaseui-auth-container"
-      );
-      this.$authUser = document.querySelector(".auth-user");
-      this.$uploadButton = document.querySelector("#create");
-      this.$uploadPage = document.querySelector("#upload-page");
-      this.$uploadPage.style.display = "none";
-      this.$postForm = document.querySelector(".post-form");
-      this.$closeModalBtn = document.querySelector(".close-modal-btn");
-      this.$profileBtn = document.querySelector(".profile-btn");
-      this.$profileContent = document.querySelector(".profile-content");
-      this.$Content = document.querySelector(".content");
-      this.$homeBtn = document.querySelector(".Home-btn");
-      this.$optionsBtn = document.querySelectorAll(".optionsModal-btn");
-      this.$moreOptionsModal = document.querySelector(".more-options-modal");
-      this.$moreOptionsContainer = document.querySelector(
-        ".more-options-container"
-      );
-      this.$editBtn = document.querySelector(".editBtn");
-      this.$deleteBtn = document.querySelector(".deleteBtn");
-      this.$staticModal = document.querySelector(".static-modal");
-      this.$dynamicModal = document.querySelector(".dynamic-modal");
-  
-      this.ui = new firebaseui.auth.AuthUI(firebase.auth());
-      this.handleAuth();
-  
-      this.$authUser.addEventListener("click", (event) => {
-        this.handleLogout();
-      });
-  
-      this.$uploadButton.addEventListener("click", (event) => {
-        this.handleUpload();
-      });
-  
-      this.saveToStorage();
-  
-      this.$uploadPage.addEventListener(
-        "click",
-        this.CloseCreateModal.bind(this)
-      );
-      this.$closeModalBtn.addEventListener(
-        "click",
-        this.CloseCreateModal.bind(this)
-      );
-  
-      this.$postForm.addEventListener("click", (event) => {
-        event.stopPropagation();
-        this.CloseCreateModal();
-      });
-  
-      this.$profileBtn.addEventListener("click", (e) => {
-        this.toggleContent();
-      });
-  
-      this.$homeBtn.addEventListener("click", (e) => {
-        this.ReturnHome();
-      });
-  
-      this.$editBtn.addEventListener("click", (event) => {
-        this.EditPost();
-      });
-  
-      this.$deleteBtn.addEventListener("click", () => {
-        this.deletePost();
-      });
-  
-      this.$moreOptionsModal.addEventListener("click", (event) => {
-        this.CloseOptionsModal(event);
-      });
-  
-      this.currentPostId = null;
-      document.addEventListener("click", (event) => {
-        const postElement = event.target.closest(".post");
-        if (postElement) {
-          this.currentPostId = postElement.dataset.postId;
-          console.log("Found post ID:", this.currentPostId);
-        } else {
-          console.log("No .post element found.");
-        }
-      });
-    }
-  
-   saveToStorage() {
-    this.$uploadFileButton.addEventListener("click", (event) => {
-      event.preventDefault();
-  
-      const file = this.$fileInput.files[0];
-      const captionValue = this.$caption.value;
-      const statusElement = document.querySelector("#statusMessage");
-  
-      const user = firebase.auth().currentUser;
-      if (!user) return console.error("No user is signed in.");
-  
-      const displayName = user.displayName;
-  
-      if (this.currentPostId) {
-        // Handle edit functionality
-        const postRef = this.firestore.collection("images").doc(this.currentPostId);
-        let updateData = {};
-  
-        if (file) {
-          const storageRef = this.storage.ref("images/" + file.name);
-          const uploadTask = storageRef.put(file);
-  
-          uploadTask.on(
-            "state_changed",
-            (snapshot) => {
-              const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-              statusElement.innerHTML = `Upload in progress: ${Math.round(progress)}%`;
-            },
-            (error) => {
-              console.error("Error during upload:", error);
-              statusElement.innerHTML = "Upload Unsuccessful";
-              statusElement.style.color = "red";
-            },
-            () => {
-              storageRef.getDownloadURL().then((url) => {
-                updateData.url = url;
-                this.finalizeSaveOrEdit(postRef, updateData, captionValue, statusElement);
-                statusElement.innerHTML = "Upload Successful";
-                statusElement.style.color = "green";
-              });
-            }
-          );
-        } else {
-          this.finalizeSaveOrEdit(postRef, updateData, captionValue, statusElement);
-        }
-      } else {
-        // Handle new post upload
-        if (!file) return console.error("No file selected.");
-  
-        const storageRef = this.storage.ref("images/" + file.name);
-        const uploadTask = storageRef.put(file);
-  
-        uploadTask.on(
-          "state_changed",
-          (snapshot) => {
-            const progress = (snapshot.bytesTransferred / snapshot.totalBytes) * 100;
-            statusElement.innerHTML = `Upload in progress: ${Math.round(progress)}%`;
-          },
-          (error) => {
-            console.error("Error during upload:", error);
-            statusElement.innerHTML = "Upload Unsuccessful";
-            statusElement.style.color = "red";
-          },
-          () => {
-            storageRef.getDownloadURL().then((url) => {
-              const imageData = {
-                userId: user.uid,
-                displayName: displayName,
-                caption: captionValue,
-                url: url,
-                timestamp: firebase.firestore.FieldValue.serverTimestamp(),
-              };
-  
-              this.firestore
-                .collection("images")
-                .add(imageData)
-                .then(() => {
-                  statusElement.innerHTML = "Upload Successful";
-                  statusElement.style.color = "green";
-                  this.$fileInput.value = "";
-                  this.$caption.value = "";
-                  setTimeout(() => location.reload(), 2000);
-                })
-                .catch((error) => {
-                  console.error("Error storing data:", error);
-                  statusElement.innerHTML = "Upload Unsuccessful";
-                  statusElement.style.color = "red";
-                });
-            });
-          }
-        );
+  constructor() {
+    this.firestore = firebase.firestore();
+
+    // Upload / edit modal
+    this.$uploadPage = document.querySelector("#upload-page");
+    this.$postForm = document.querySelector(".post-form");
+    this.$form = document.querySelector(".post-form form");
+    this.$fileInput = document.querySelector("#upload-file");
+    this.$caption = document.querySelector("#create-caption");
+    this.$imagePreview = document.querySelector("#image-preview");
+    this.$status = document.querySelector("#statusMessage");
+    this.$uploadFileButton = document.querySelector("#upload-button");
+    this.$closeModalBtn = document.querySelector(".close-modal-btn");
+
+    // Layout
+    this.$app = document.querySelector("#app");
+    this.$firebaseAuthContainer = document.querySelector("#firebaseui-auth-container");
+    this.$createBtn = document.querySelector("#create");
+    this.$profileBtn = document.querySelector(".profile-btn");
+    this.$homeBtn = document.querySelector(".home-page");
+    this.$content = document.querySelector(".content");
+    this.$profileContent = document.querySelector(".profile-content");
+    this.$feedPosts = document.querySelector(".feed-posts");
+    this.$profilePosts = document.querySelector(".dynamic-content");
+
+    // Profile header
+    this.$authUser = document.querySelector(".auth-user");
+    this.$profileName = document.querySelector(".profile-section-name");
+    this.$profileUsername = document.querySelector(".row-three .username");
+    this.$postCount = document.querySelector(".post-count");
+
+    // "More options" modal
+    this.$moreOptionsModal = document.querySelector(".more-options-modal");
+    this.$staticModal = document.querySelector(".static-modal");
+    this.$dynamicModal = document.querySelector(".dynamic-modal");
+    this.$editBtn = document.querySelector(".editBtn");
+    this.$deleteBtn = document.querySelector(".deleteBtn");
+
+    this.$uploadPage.style.display = "none";
+
+    this.posts = []; // latest posts from Firestore
+    this.currentPostId = null; // post whose "..." menu is open
+    this.editingPostId = null; // post being edited (null = creating a new post)
+    this.unsubscribePosts = null; // stops the Firestore listener on logout
+
+    this.ui = new firebaseui.auth.AuthUI(firebase.auth());
+    this.addEventListeners();
+    this.handleAuth();
+  }
+
+  addEventListeners() {
+    this.$authUser.addEventListener("click", () => this.handleLogout());
+    this.$createBtn.addEventListener("click", () => this.openCreateModal());
+    this.$form.addEventListener("submit", (event) => this.handleSubmit(event));
+    this.$fileInput.addEventListener("change", () => this.showPreview());
+    this.$closeModalBtn.addEventListener("click", () => this.closeCreateModal());
+
+    // Clicking the dark background (not the form itself) closes the modal
+    this.$uploadPage.addEventListener("click", (event) => {
+      if (event.target === this.$uploadPage) this.closeCreateModal();
+    });
+
+    this.$profileBtn.addEventListener("click", () => this.showProfile());
+    this.$homeBtn.addEventListener("click", () => this.showHome());
+
+    this.$editBtn.addEventListener("click", () => this.editPost());
+    this.$deleteBtn.addEventListener("click", () => this.deletePost());
+
+    // Close the options modal on the background or on "Cancel"
+    this.$moreOptionsModal.addEventListener("click", (event) => {
+      if (
+        event.target === this.$moreOptionsModal ||
+        event.target.textContent.trim() === "Cancel"
+      ) {
+        this.closeOptionsModal();
+      }
+    });
+
+    // Event delegation: one listener handles every post, even posts that are
+    // added to the page later by renderPosts().
+    document.addEventListener("click", (event) => {
+      const optionsBtn = event.target.closest(".options");
+      if (optionsBtn) {
+        this.openOptionsModal(optionsBtn.closest(".post"));
+        return;
+      }
+
+      const likeBtn = event.target.closest(".like-btn");
+      if (likeBtn) {
+        this.toggleLike(likeBtn.closest(".post").dataset.postId);
       }
     });
   }
-  
-  
-    finalizeSaveOrEdit(postRef, updateData, newCaptionValue, statusElement) {
-      if (newCaptionValue) {
-        updateData.caption = newCaptionValue;
-      }
-  
-      if (Object.keys(updateData).length > 0) {
-        postRef
-          .update(updateData)
-          .then(() => {
-            statusElement.innerHTML = "Edit Successful";
-            statusElement.style.color = "green";
-            setTimeout(() => location.reload(), 2000);
-          })
-          .catch((error) => {
-            console.error("Error updating data:", error);
-            statusElement.innerHTML = "Edit Unsuccessful";
-            statusElement.style.color = "red";
-          });
+
+  // ---------- Auth ----------
+
+  handleAuth() {
+    firebase.auth().onAuthStateChanged((user) => {
+      if (user) {
+        this.$authUser.textContent = "Logout";
+        this.showUserDetails(user);
+        this.redirectToApp();
+        this.listenForPosts();
       } else {
-        console.log("No changes to update.");
+        this.stopListeningForPosts();
+        this.redirectToAuth();
       }
+    });
+  }
+
+  handleLogout() {
+    firebase
+      .auth()
+      .signOut()
+      .catch((error) => console.error("Error logging out:", error));
+  }
+
+  redirectToApp() {
+    this.$firebaseAuthContainer.style.display = "none";
+    this.$app.style.display = "block";
+  }
+
+  redirectToAuth() {
+    this.$firebaseAuthContainer.style.display = "block";
+    this.$app.style.display = "none";
+
+    this.ui.start("#firebaseui-auth-container", {
+      signInOptions: [firebase.auth.EmailAuthProvider.PROVIDER_ID],
+    });
+  }
+
+  getDisplayName(user) {
+    return user.displayName || user.email.split("@")[0];
+  }
+
+  showUserDetails(user) {
+    const displayName = this.getDisplayName(user);
+    this.$profileName.textContent = displayName;
+    this.$profileUsername.textContent = displayName.toLowerCase().replace(/\s+/g, "");
+  }
+
+  // ---------- Reading posts ----------
+
+  listenForPosts() {
+    this.stopListeningForPosts();
+
+    // onSnapshot runs again every time a post is added, edited, liked or
+    // deleted, so the page updates without location.reload().
+    this.unsubscribePosts = this.firestore
+      .collection(POSTS_COLLECTION)
+      .orderBy("timestamp", "desc")
+      .onSnapshot(
+        (snapshot) => {
+          this.posts = snapshot.docs.map((doc) => ({
+            id: doc.id,
+            // "estimate" gives a time to new posts while the server timestamp is pending
+            ...doc.data({ serverTimestamps: "estimate" }),
+          }));
+          this.renderPosts();
+        },
+        (error) => console.error("Error loading posts:", error)
+      );
+  }
+
+  stopListeningForPosts() {
+    if (this.unsubscribePosts) {
+      this.unsubscribePosts();
+      this.unsubscribePosts = null;
     }
-  
-    readFromStorage() {
-      const dynamicContentDiv = document.querySelectorAll(".dynamic-content");
-  
-      const user = firebase.auth().currentUser;
-      if (!user) {
-        console.error("No user is signed in.");
-        return;
-      }
-  
-      this.firestore
-        .collection("images")
-        .where("userId", "==", user.uid)
-        .get()
-        .then((querySnapshot) => {
-          dynamicContentDiv.innerHTML = "";
-  
-          querySnapshot.forEach((doc) => {
-            const post = doc.data();
-            const postId = doc.id;
-            const postDiv = document.createElement("div");
-            postDiv.classList.add("post");
-            postDiv.dataset.postId = postId;
-            console.log(postId);
-            document.querySelector(".username").textContent = post.displayName
-              .toLowerCase()
-              .replace(/\s+/g, "");
-            document.querySelector(".name").textContent = post.displayName;
-  
-            postDiv.innerHTML = `
-    <div class="post" data-post-id="${postId}">
+    this.posts = [];
+    this.renderPosts();
+  }
+
+  renderPosts() {
+    const user = firebase.auth().currentUser;
+    const myPosts = user ? this.posts.filter((post) => post.userId === user.uid) : [];
+
+    // Home feed shows everyone's posts, the profile shows only mine
+    this.$feedPosts.innerHTML = "";
+    this.posts.forEach((post) => this.$feedPosts.appendChild(this.createPostElement(post)));
+
+    this.$profilePosts.innerHTML = "";
+    myPosts.forEach((post) => this.$profilePosts.appendChild(this.createPostElement(post)));
+
+    this.$postCount.textContent = myPosts.length;
+  }
+
+  createPostElement(post) {
+    const user = firebase.auth().currentUser;
+    const likes = post.likes || [];
+    const isLiked = user ? likes.includes(user.uid) : false;
+    const name = escapeHTML(post.displayName);
+
+    const postDiv = document.createElement("div");
+    postDiv.classList.add("post");
+    postDiv.dataset.postId = post.id;
+
+    // Every value that came from a user goes through escapeHTML() so nobody can
+    // inject HTML or <script> tags through a caption.
+    postDiv.innerHTML = `
       <div class="header">
         <div class="profile-area">
           <div class="post-pic">
-            <img
-              alt="${post.displayName}'s profile picture"
-              class="_6q-tv"
-              data-testid="user-avatar"
-              draggable="false"
-              src="assets/akhil.png"
-            />
+            <img alt="${name}'s profile picture" class="_6q-tv" draggable="false" src="assets/akhil.png" />
           </div>
-          <span class="profile-name">${post.displayName}</span>
+          <span class="profile-name">${name}</span>
         </div>
         <div class="options optionsModal-btn">
-          <div class="Igw0E rBNOH YBx95 _4EzTm" style="height: 24px; width: 24px">
-            <svg aria-label="More options" class="_8-yf5" fill="#262626" height="16" viewBox="0 0 48 48" width="16">
-              <circle clip-rule="evenodd" cx="8" cy="24" fill-rule="evenodd" r="4.5"></circle>
-              <circle clip-rule="evenodd" cx="24" cy="24" fill-rule="evenodd" r="4.5"></circle>
-              <circle clip-rule="evenodd" cx="40" cy="24" fill-rule="evenodd" r="4.5"></circle>
+          <div style="height: 24px; width: 24px">
+            <svg aria-label="More options" fill="#262626" height="16" viewBox="0 0 48 48" width="16">
+              <circle cx="8" cy="24" r="4.5"></circle>
+              <circle cx="24" cy="24" r="4.5"></circle>
+              <circle cx="40" cy="24" r="4.5"></circle>
             </svg>
           </div>
         </div>
       </div>
       <div class="body">
-        <img
-          alt="Photo by ${post.displayName}"
-          class="FFVAD"
-          decoding="auto"
-          sizes="614px"
-          src="${post.url}"
-          style="object-fit: cover"
-        />
+        <img alt="Photo by ${name}" class="FFVAD" decoding="auto" src="${escapeHTML(post.url)}" style="object-fit: cover" />
       </div>
       <div class="footer">
         <div class="user-actions">
           <div class="like-comment-share">
-            <div>
-              <span>
-                <svg aria-label="Like" class="_8-yf5" fill="#262626" height="24" viewBox="0 0 48 48" width="24">
-                 <path
-                                  d="M34.6 6.1c5.7 0 10.4 5.2 10.4 11.5 0 6.8-5.9 11-11.5 16S25 41.3 24 41.9c-1.1-.7-4.7-4-9.5-8.3-5.7-5-11.5-9.2-11.5-16C3 11.3 7.7 6.1 13.4 6.1c4.2 0 6.5 2 8.1 4.3 1.9 2.6 2.2 3.9 2.5 3.9.3 0 .6-1.3 2.5-3.9 1.6-2.3 3.9-4.3 8.1-4.3m0-3c-4.5 0-7.9 1.8-10.6 5.6-2.7-3.7-6.1-5.5-10.6-5.5C6 3.1 0 9.6 0 17.6c0 7.3 5.4 12 10.6 16.5.6.5 1.3 1.1 1.9 1.7l2.3 2c4.4 3.9 6.6 5.9 7.6 6.5.5.3 1.1.5 1.6.5.6 0 1.1-.2 1.6-.5 1-.6 2.8-2.2 7.8-6.8l2-1.8c.7-.6 1.3-1.2 2-1.7C42.7 29.6 48 25 48 17.6c0-8-6-14.5-13.4-14.5z"
-                                ></path>
-                </svg>
-              </span>
+            <div class="like-btn" title="${isLiked ? "Unlike" : "Like"}">
+              ${isLiked ? HEART_FILLED_ICON : HEART_ICON}
             </div>
-            <div class="margin-left-small">
-              <svg aria-label="Comment" class="_8-yf5" fill="#262626" height="24" viewBox="0 0 48 48" width="24">
-               <path
-                                clip-rule="evenodd"
-                                d="M47.5 46.1l-2.8-11c1.8-3.3 2.8-7.1 2.8-11.1C47.5 11 37 .5 24 .5S.5 11 .5 24 11 47.5 24 47.5c4 0 7.8-1 11.1-2.8l11 2.8c.8.2 1.6-.6 1.4-1.4zm-3-22.1c0 4-1 7-2.6 10-.2.4-.3.9-.2 1.4l2.1 8.4-8.3-2.1c-.5-.1-1-.1-1.4.2-1.8 1-5.2 2.6-10 2.6-11.4 0-20.6-9.2-20.6-20.5S12.7 3.5 24 3.5 44.5 12.7 44.5 24z"
-                                fill-rule="evenodd"
-                              ></path>
-              </svg>
-            </div>
-            <div class="margin-left-small">
-              <svg aria-label="Share Post" class="_8-yf5" fill="#262626" height="24" viewBox="0 0 48 48" width="24">
-  <path
-                                d="M47.8 3.8c-.3-.5-.8-.8-1.3-.8h-45C.9 3.1.3 3.5.1 4S0 5.2.4 5.7l15.9 15.6 5.5 22.6c.1.6.6 1 1.2 1.1h.2c.5 0 1-.3 1.3-.7l23.2-39c.4-.4.4-1 .1-1.5zM5.2 6.1h35.5L18 18.7 5.2 6.1zm18.7 33.6l-4.4-18.4L42.4 8.6 23.9 39.7z"
-                              ></path>
-              </svg>
-            </div>
+            <div class="margin-left-small">${COMMENT_ICON}</div>
+            <div class="margin-left-small">${SHARE_ICON}</div>
           </div>
-          <div class="bookmark">
-            <div class="QBdPU rrUvL">
-              <svg aria-label="Save" class="_8-yf5" fill="#262626" height="24" viewBox="0 0 48 48" width="24">
-                <path
-                                d="M43.5 48c-.4 0-.8-.2-1.1-.4L24 29 5.6 47.6c-.4.4-1.1.6-1.6.3-.6-.2-1-.8-1-1.4v-45C3 .7 3.7 0 4.5 0h39c.8 0 1.5.7 1.5 1.5v45c0 .6-.4 1.2-.9 1.4-.2.1-.4.1-.6.1zM24 26c.8 0 1.6.3 2.2.9l15.8 16V3H6v39.9l15.8-16c.6-.6 1.4-.9 2.2-.9z"
-                              ></path>
-              </svg>
-            </div>
-          </div>
+          <div class="bookmark">${SAVE_ICON}</div>
         </div>
-        <span class="likes">
-          Liked by <b>ishitaaaa.b</b> and <b>others</b>
-        </span>
+        <span class="likes"><b>${likes.length}</b> ${likes.length === 1 ? "like" : "likes"}</span>
         <span class="caption">
-          <span class="caption-username"><b>${post.displayName}</b></span>
-          <span class="caption-text">${post.caption}</span>
+          <span class="caption-username"><b>${name}</b></span>
+          <span class="caption-text">${escapeHTML(post.caption)}</span>
         </span>
-        <span class="posted-time">5 hours ago</span>
+        <span class="posted-time">${timeAgo(post.timestamp)}</span>
       </div>
       <div class="add-comment">
         <input type="text" placeholder="Add a comment..." />
         <a class="post-btn">Post</a>
-      </div>
-    </div>`;
-  
-            // Append the post div to the dynamic content area
-            dynamicContentDiv.forEach((div) => {
-              div.appendChild(postDiv.cloneNode(true));
-            });
-          });
-        })
-        .catch((error) => {
-          console.error("Error fetching posts: ", error);
+      </div>`;
+
+    return postDiv;
+  }
+
+  // ---------- Creating and editing posts ----------
+
+  openCreateModal() {
+    this.$uploadPage.style.display = "block";
+  }
+
+  closeCreateModal() {
+    this.$uploadPage.style.display = "none";
+    this.$form.reset();
+    this.$imagePreview.hidden = true;
+    this.$imagePreview.removeAttribute("src");
+    this.$uploadFileButton.textContent = "Upload";
+    this.showStatus("");
+    this.editingPostId = null;
+  }
+
+  showPreview() {
+    const file = this.$fileInput.files[0];
+    if (!file) return;
+    this.$imagePreview.src = URL.createObjectURL(file);
+    this.$imagePreview.hidden = false;
+  }
+
+  showStatus(message, color = "black") {
+    this.$status.textContent = message;
+    this.$status.style.color = color;
+  }
+
+  async handleSubmit(event) {
+    event.preventDefault();
+
+    const user = firebase.auth().currentUser;
+    if (!user) return this.showStatus("Please log in first.", "red");
+
+    const file = this.$fileInput.files[0];
+    const caption = this.$caption.value.trim();
+
+    if (!this.editingPostId && !file) {
+      return this.showStatus("Please choose an image to upload.", "red");
+    }
+    if (file && !file.type.startsWith("image/")) {
+      return this.showStatus("Please choose an image file.", "red");
+    }
+
+    this.$uploadFileButton.disabled = true;
+
+    try {
+      if (this.editingPostId) {
+        const updates = { caption };
+        if (file) {
+          this.showStatus("Compressing image...");
+          updates.url = await compressImage(file);
+        }
+        this.showStatus("Saving...");
+        await this.firestore.collection(POSTS_COLLECTION).doc(this.editingPostId).update(updates);
+        this.showStatus("Edit Successful", "green");
+      } else {
+        this.showStatus("Compressing image...");
+        const url = await compressImage(file);
+
+        this.showStatus("Uploading...");
+        await this.firestore.collection(POSTS_COLLECTION).add({
+          userId: user.uid,
+          displayName: this.getDisplayName(user),
+          caption,
+          url,
+          likes: [],
+          timestamp: firebase.firestore.FieldValue.serverTimestamp(),
         });
-  
-      this.OpenOptionsModal();
-    }
-  
-    handleUpload() {
-      this.$firebaseAuthContainer.style.display = "none";
-      this.$app.style.display = "block";
-      this.$uploadPage.style.display = "block";
-    }
-  
-    CloseCreateModal(event) {
-      if (
-        !this.$postForm.contains(event.target) ||
-        this.$closeModalBtn.contains(event.target)
-      ) {
-        this.$firebaseAuthContainer.style.display = "none";
-        this.$app.style.display = "block";
-        this.$uploadPage.style.display = "none";
+        this.showStatus("Upload Successful", "green");
       }
-      this.$fileInput.value = "";
-      this.$caption.value = "";
-    }
-  
-    OpenCreateModal() {
-      this.$firebaseAuthContainer.style.display = "none";
-      this.$app.style.display = "block";
-      this.$uploadPage.style.display = "block";
-    }
-  
-    CloseOptionsModal(event) {
-      if (this.$moreOptionsModal.contains(event.target)) {
-        this.$firebaseAuthContainer.style.display = "none";
-        this.$app.style.display = "block";
-        this.$uploadPage.style.display = "none";
-        this.$moreOptionsModal.style.display = "none";
-        console.log("Close modal is working");
-      }
-    }
-  
-    OpenOptionsModal() {
-      document.addEventListener("click", (event) => {
-        const post = event.target.closest(".post");
-        if (!post) return;
-  
-        const postId = post.dataset.postId;
-  
-        if (postId === "static") {
-          this.$firebaseAuthContainer.style.display = "none";
-          this.$app.style.display = "block";
-          this.$uploadPage.style.display = "none";
-          this.$moreOptionsModal.style.display = "block";
-  
-          this.$moreOptionsContainer.addEventListener("click", (event) => {
-            event.stopPropagation();
-          });
-          this.$dynamicModal.style.display = "none";
-          this.$staticModal.style.display = "flex";
-  
-          console.log(`You pressed on the static div with post ID: ${postId}`);
-        } else {
-          this.$firebaseAuthContainer.style.display = "none";
-          this.$app.style.display = "block";
-          this.$uploadPage.style.display = "none";
-          this.$moreOptionsModal.style.display = "block";
-  
-          this.$moreOptionsContainer.addEventListener("click", (event) => {
-            event.stopPropagation();
-          });
-          this.$staticModal.style.display = "none";
-          this.$dynamicModal.style.display = "block";
-  
-          console.log(`You pressed on the dynamic div with post ID: ${postId}`);
-        }
-      });
-    }
-  
-    EditPost() {
-      this.$uploadPage.style.display = "block";
-      this.$moreOptionsModal.style.display = "none";
-      // Retrieve the current post details (using the currentPostId)
-      if (this.currentPostId) {
-        this.firestore
-          .collection("images")
-          .doc(this.currentPostId)
-          .get()
-          .then((doc) => {
-            if (doc.exists) {
-              const postData = doc.data();
-  
-              this.$fileInput.value = "";
-              this.$caption.value = postData.caption || "";
-  
-              const imagePreview = document.querySelector("#image-preview");
-              if (imagePreview) {
-                imagePreview.src = postData.url;
-              }
-            }
-          })
-          .catch((error) => {
-            console.error("Error fetching post data:", error);
-          });
-      }
-    }
-  
-    async deletePost() {
-      if (!this.currentPostId) {
-        console.error("No post ID found to delete.");
-        return;
-      }
-  
-      try {
-        const postElement = document.querySelector(
-          `[data-post-id='${this.currentPostId}']`
-        );
-        if (postElement) {
-          postElement.remove(); // Remove the element from the DOM immediately
-          console.log("Post element removed from the DOM.");
-        } else {
-          console.warn("No DOM element found for post ID:", this.currentPostId);
-        }
-  
-        const doc = await this.firestore
-          .collection("images")
-          .doc(this.currentPostId)
-          .get();
-  
-        if (!doc.exists) {
-          console.warn(
-            "Post not found in Firestore with ID:",
-            this.currentPostId
-          );
-          return;
-        }
-  
-        const post = doc.data();
-        console.log("Post data to delete:", post);
-  
-        await this.firestore
-          .collection("images")
-          .doc(this.currentPostId)
-          .delete();
-        console.log("Post document deleted successfully from Firestore");
-  
-        if (post.url) {
-          const storageRef = firebase.storage().refFromURL(post.url);
-          await storageRef.delete();
-          console.log("Image deleted successfully from Firebase Storage.");
-        } else {
-          console.log("No image found for this post.");
-        }
-      } catch (error) {
-        console.error("Error deleting post:", error);
-      }
-      location.reload();
-    }
-  
-    handleAuth() {
-      firebase.auth().onAuthStateChanged((user) => {
-        if (user) {
-          this.$authUser.innerHTML = "Logout";
-          this.redirectToApp();
-          this.readFromStorage();
-        } else {
-          this.redirectToAuth();
-        }
-      });
-    }
-  
-    handleLogout() {
-      firebase
-        .auth()
-        .signOut()
-        .then(() => {
-          this.redirectToAuth();
-        })
-        .catch((error) => {
-          console.log("ERROR OCCURRED", error);
-        });
-    }
-  
-    redirectToApp() {
-      this.$firebaseAuthContainer.style.display = "none";
-      this.$app.style.display = "block";
-    }
-  
-    redirectToAuth() {
-      this.$firebaseAuthContainer.style.display = "block";
-      this.$app.style.display = "none";
-  
-      this.ui.start("#firebaseui-auth-container", {
-        signInOptions: [firebase.auth.EmailAuthProvider.PROVIDER_ID],
-      });
-    }
-  
-    toggleContent() {
-      if ((this.$Content.style.display = "block")) {
-        this.$Content.style.display = "none";
-        this.$profileContent.style.display = "block";
-      }
-    }
-  
-    ReturnHome() {
-      if ((this.$Content.style.display = "none")) {
-        this.$Content.style.display = "block";
-        this.$profileContent.style.display = "none";
-      }
+
+      setTimeout(() => this.closeCreateModal(), 1000);
+    } catch (error) {
+      console.error("Error saving post:", error);
+      this.showStatus(`Upload Unsuccessful: ${error.message}`, "red");
+    } finally {
+      this.$uploadFileButton.disabled = false;
     }
   }
-  
-  document.addEventListener("DOMContentLoaded", () => new App());
-  
+
+  // ---------- "More options" modal, edit, delete ----------
+
+  openOptionsModal(postElement) {
+    const user = firebase.auth().currentUser;
+    const postId = postElement.dataset.postId; // the hard-coded demo posts have no id
+    const post = this.posts.find((p) => p.id === postId);
+    const isMyPost = post && user && post.userId === user.uid;
+
+    this.currentPostId = isMyPost ? postId : null;
+
+    // Edit and Delete only show on your own posts
+    this.$dynamicModal.style.display = isMyPost ? "flex" : "none";
+    this.$staticModal.style.display = isMyPost ? "none" : "flex";
+    this.$moreOptionsModal.style.display = "block";
+  }
+
+  closeOptionsModal() {
+    this.$moreOptionsModal.style.display = "none";
+    this.currentPostId = null;
+  }
+
+  editPost() {
+    const post = this.posts.find((p) => p.id === this.currentPostId);
+    if (!post) return;
+
+    this.closeOptionsModal();
+    this.editingPostId = post.id;
+
+    this.$caption.value = post.caption || "";
+    this.$imagePreview.src = post.url;
+    this.$imagePreview.hidden = false;
+    this.$uploadFileButton.textContent = "Save";
+    this.openCreateModal();
+  }
+
+  async deletePost() {
+    const postId = this.currentPostId;
+    this.closeOptionsModal();
+    if (!postId || !confirm("Delete this post?")) return;
+
+    try {
+      // The image lives inside the document, so deleting the document deletes
+      // the image too. onSnapshot then removes the post from the page.
+      await this.firestore.collection(POSTS_COLLECTION).doc(postId).delete();
+    } catch (error) {
+      console.error("Error deleting post:", error);
+      alert("Could not delete the post. Please try again.");
+    }
+  }
+
+  // ---------- Likes ----------
+
+  async toggleLike(postId) {
+    const user = firebase.auth().currentUser;
+    const post = this.posts.find((p) => p.id === postId);
+    if (!user || !post) return;
+
+    const isLiked = (post.likes || []).includes(user.uid);
+    const { arrayRemove, arrayUnion } = firebase.firestore.FieldValue;
+
+    try {
+      await this.firestore
+        .collection(POSTS_COLLECTION)
+        .doc(postId)
+        .update({ likes: isLiked ? arrayRemove(user.uid) : arrayUnion(user.uid) });
+    } catch (error) {
+      console.error("Error updating like:", error);
+    }
+  }
+
+  // ---------- Navigation ----------
+
+  showProfile() {
+    this.$content.style.display = "none";
+    this.$profileContent.style.display = "block";
+  }
+
+  showHome() {
+    this.$content.style.display = "block";
+    this.$profileContent.style.display = "none";
+  }
+}
+
+// ---------- Helper functions ----------
+
+// Resizes the image to MAX_IMAGE_WIDTH and turns it into a JPEG data URL.
+// If it is still too big for Firestore, the quality is lowered step by step.
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+
+      const scale = Math.min(1, MAX_IMAGE_WIDTH / img.width);
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; // transparent PNGs get a white background instead of black
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      let quality = 0.8;
+      let dataUrl = canvas.toDataURL("image/jpeg", quality);
+      while (dataUrl.length > MAX_IMAGE_SIZE && quality > 0.3) {
+        quality -= 0.1;
+        dataUrl = canvas.toDataURL("image/jpeg", quality);
+      }
+
+      if (dataUrl.length > MAX_IMAGE_SIZE) {
+        reject(new Error("Image is too large, please choose a smaller one."));
+      } else {
+        resolve(dataUrl);
+      }
+    };
+
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      reject(new Error("That file is not a valid image."));
+    };
+
+    img.src = objectUrl;
+  });
+}
+
+function escapeHTML(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+// Turns a Firestore timestamp into "5 MINUTES AGO", like the demo posts
+function timeAgo(timestamp) {
+  if (!timestamp) return "JUST NOW";
+
+  const seconds = Math.floor((Date.now() - timestamp.toDate().getTime()) / 1000);
+  const units = [
+    ["DAY", 86400],
+    ["HOUR", 3600],
+    ["MINUTE", 60],
+  ];
+
+  for (const [unit, unitSeconds] of units) {
+    const amount = Math.floor(seconds / unitSeconds);
+    if (amount >= 1) return `${amount} ${unit}${amount > 1 ? "S" : ""} AGO`;
+  }
+  return "JUST NOW";
+}
+
+// ---------- Icons ----------
+
+const HEART_PATH =
+  "M34.6 6.1c5.7 0 10.4 5.2 10.4 11.5 0 6.8-5.9 11-11.5 16S25 41.3 24 41.9c-1.1-.7-4.7-4-9.5-8.3-5.7-5-11.5-9.2-11.5-16C3 11.3 7.7 6.1 13.4 6.1c4.2 0 6.5 2 8.1 4.3 1.9 2.6 2.2 3.9 2.5 3.9.3 0 .6-1.3 2.5-3.9 1.6-2.3 3.9-4.3 8.1-4.3m0-3c-4.5 0-7.9 1.8-10.6 5.6-2.7-3.7-6.1-5.5-10.6-5.5C6 3.1 0 9.6 0 17.6c0 7.3 5.4 12 10.6 16.5.6.5 1.3 1.1 1.9 1.7l2.3 2c4.4 3.9 6.6 5.9 7.6 6.5.5.3 1.1.5 1.6.5.6 0 1.1-.2 1.6-.5 1-.6 2.8-2.2 7.8-6.8l2-1.8c.7-.6 1.3-1.2 2-1.7C42.7 29.6 48 25 48 17.6c0-8-6-14.5-13.4-14.5z";
+const HEART_FILLED_PATH =
+  "M34.6 3.1c-4.5 0-7.9 1.8-10.6 5.6-2.7-3.7-6.1-5.5-10.6-5.5C6 3.1 0 9.6 0 17.6c0 7.3 5.4 12 10.6 16.5.6.5 1.3 1.1 1.9 1.7l2.3 2c4.4 3.9 6.6 5.9 7.6 6.5.5.3 1.1.5 1.6.5.6 0 1.1-.2 1.6-.5 1-.6 2.8-2.2 7.8-6.8l2-1.8c.7-.6 1.3-1.2 2-1.7C42.7 29.6 48 25 48 17.6c0-8-6-14.5-13.4-14.5z";
+
+const HEART_ICON = `<svg aria-label="Like" fill="#262626" height="24" viewBox="0 0 48 48" width="24"><path d="${HEART_PATH}"></path></svg>`;
+const HEART_FILLED_ICON = `<svg aria-label="Unlike" fill="#ed4956" height="24" viewBox="0 0 48 48" width="24"><path d="${HEART_FILLED_PATH}"></path></svg>`;
+const COMMENT_ICON = `<svg aria-label="Comment" fill="#262626" height="24" viewBox="0 0 48 48" width="24"><path clip-rule="evenodd" fill-rule="evenodd" d="M47.5 46.1l-2.8-11c1.8-3.3 2.8-7.1 2.8-11.1C47.5 11 37 .5 24 .5S.5 11 .5 24 11 47.5 24 47.5c4 0 7.8-1 11.1-2.8l11 2.8c.8.2 1.6-.6 1.4-1.4zm-3-22.1c0 4-1 7-2.6 10-.2.4-.3.9-.2 1.4l2.1 8.4-8.3-2.1c-.5-.1-1-.1-1.4.2-1.8 1-5.2 2.6-10 2.6-11.4 0-20.6-9.2-20.6-20.5S12.7 3.5 24 3.5 44.5 12.7 44.5 24z"></path></svg>`;
+const SHARE_ICON = `<svg aria-label="Share Post" fill="#262626" height="24" viewBox="0 0 48 48" width="24"><path d="M47.8 3.8c-.3-.5-.8-.8-1.3-.8h-45C.9 3.1.3 3.5.1 4S0 5.2.4 5.7l15.9 15.6 5.5 22.6c.1.6.6 1 1.2 1.1h.2c.5 0 1-.3 1.3-.7l23.2-39c.4-.4.4-1 .1-1.5zM5.2 6.1h35.5L18 18.7 5.2 6.1zm18.7 33.6l-4.4-18.4L42.4 8.6 23.9 39.7z"></path></svg>`;
+const SAVE_ICON = `<svg aria-label="Save" fill="#262626" height="24" viewBox="0 0 48 48" width="24"><path d="M43.5 48c-.4 0-.8-.2-1.1-.4L24 29 5.6 47.6c-.4.4-1.1.6-1.6.3-.6-.2-1-.8-1-1.4v-45C3 .7 3.7 0 4.5 0h39c.8 0 1.5.7 1.5 1.5v45c0 .6-.4 1.2-.9 1.4-.2.1-.4.1-.6.1zM24 26c.8 0 1.6.3 2.2.9l15.8 16V3H6v39.9l15.8-16c.6-.6 1.4-.9 2.2-.9z"></path></svg>`;
+
+document.addEventListener("DOMContentLoaded", () => new App());
