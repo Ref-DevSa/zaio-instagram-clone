@@ -483,17 +483,85 @@
   }
   
   .add-comment input {
+    flex: 1;
+    min-width: 0;
     outline: none;
     border: none;
+    font-size: 14px;
   }
-  
+
   ::placeholder {
     font-size: 14px;
   }
-  
+
   .post-btn {
     text-decoration: none;
     font-size: 14px;
+    margin-left: 8px;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #0095f6;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .post-btn:hover {
+    color: #00376b;
+  }
+
+  /* ---------- Comments ---------- */
+
+  .comment-btn {
+    cursor: pointer;
+  }
+
+  .comments {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .comments:empty {
+    display: none;
+  }
+
+  .view-comments {
+    align-self: flex-start;
+    padding: 0;
+    border: none;
+    background: none;
+    color: #8e8e8e;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  .comment {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 14px;
+  }
+
+  .comment-text {
+    overflow-wrap: anywhere; /* long words or links don't overflow the post */
+  }
+
+  .delete-comment {
+    flex-shrink: 0;
+    padding: 0 4px;
+    border: none;
+    background: none;
+    color: #8e8e8e;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .delete-comment:hover {
+    color: #ed4956;
   }
   
   .profile-details {

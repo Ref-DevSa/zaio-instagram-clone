@@ -55,6 +55,41 @@ service cloud.firestore {
 
       // Only the owner can delete their post
       allow delete: if signedIn() && isOwner();
+
+      // Comments: images/{postId}/comments/{commentId}
+      match /comments/{commentId} {
+
+        // The post this comment belongs to
+        function post() {
+          return get(/databases/$(database)/documents/images/$(postId)).data;
+        }
+
+        // You can comment as yourself on a post that exists.
+        // The text must be 1-300 characters (MAX_COMMENT_LENGTH in app.js).
+        allow create: if signedIn()
+          && exists(/databases/$(database)/documents/images/$(postId))
+          && request.resource.data.keys().hasOnly(["userId", "displayName", "text", "timestamp"])
+          && request.resource.data.userId == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 300
+          && request.resource.data.timestamp == request.time;
+
+        // Comments can't be edited, only deleted: by the person who wrote it,
+        // or by the owner of the post.
+        allow delete: if signedIn() && (
+          resource.data.userId == request.auth.uid
+          || post().userId == request.auth.uid
+        );
+      }
+    }
+
+    // Reading comments. The {path=**} wildcard is needed for the
+    // collectionGroup("comments") query in app.js, which reads the
+    // comments of every post at once.
+    match /{path=**}/comments/{commentId} {
+      allow read: if request.auth != null;
     }
   }
 }
