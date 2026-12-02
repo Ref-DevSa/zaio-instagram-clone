@@ -1,27 +1,60 @@
 rules_version = '2';
 
-// Paste these into Firebase Console > Firestore Database > Rules and click Publish.
+// Paste these into Firebase Console > Firestore Database > Rules and click Publish,
+// or run: npx firebase-tools deploy --only firestore:rules
 service cloud.firestore {
   match /databases/{database}/documents {
     match /images/{postId} {
+
+      function signedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner() {
+        return resource.data.userId == request.auth.uid;
+      }
+
+      // Which fields this update changes
+      function changedKeys() {
+        return request.resource.data.diff(resource.data).affectedKeys();
+      }
+
+      // True if the update only adds or removes YOUR OWN user id in "likes".
+      // This is what arrayUnion(uid) / arrayRemove(uid) in toggleLike() do.
+      function isOwnLikeToggle() {
+        let before = resource.data.get("likes", []);
+        let after = request.resource.data.likes;
+        let added = after.toSet().difference(before.toSet());
+        let removed = before.toSet().difference(after.toSet());
+        return changedKeys().hasOnly(["likes"])
+          && after is list
+          && after.size() == after.toSet().size() // no duplicate likes
+          && added.union(removed) == [request.auth.uid].toSet();
+      }
+
       // Only logged-in users can see posts
-      allow read: if request.auth != null;
+      allow read: if signedIn();
 
-      // You can only create posts under your own user id
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid;
+      // A new post must belong to you, start with no likes, use the server time,
+      // and only contain the fields the app writes.
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ["userId", "displayName", "caption", "url", "likes", "timestamp"])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.caption is string
+        && request.resource.data.url is string
+        && request.resource.data.likes == []
+        && request.resource.data.timestamp == request.time;
 
-      // The owner can edit their post (but not change who owns it).
-      // Anyone logged in can change ONLY the "likes" field, so they can like a post.
-      allow update: if request.auth != null && (
-        (resource.data.userId == request.auth.uid
-          && request.resource.data.userId == resource.data.userId)
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(["likes"])
+      // The owner can edit the caption and the image.
+      // Anyone logged in (the owner too) can like or unlike a post.
+      allow update: if signedIn() && (
+        (isOwner() && changedKeys().hasOnly(["caption", "url"]))
+        || isOwnLikeToggle()
       );
 
       // Only the owner can delete their post
-      allow delete: if request.auth != null
-        && resource.data.userId == request.auth.uid;
+      allow delete: if signedIn() && isOwner();
     }
   }
 }
